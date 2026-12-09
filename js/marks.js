@@ -19,12 +19,6 @@ export function applyTool(marks, r, c, tool) {
   } else if (cur === tool) {
     next[r][c] = ''; // tapping the same mark again clears it
   } else {
-    if (tool !== 'x') {
-      // Each person stands in exactly one square: move them if already placed.
-      for (const row of next) {
-        for (let i = 0; i < row.length; i++) if (row[i] === tool) row[i] = '';
-      }
-    }
     next[r][c] = tool;
   }
   return next;

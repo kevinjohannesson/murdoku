@@ -3,6 +3,7 @@ import { emptyMarks, applyTool, History, initials } from './marks.js';
 import { warpImageData } from './warp.js';
 
 const app = document.getElementById('app');
+const VICTIM_COLOR = '#222';
 const COLORS = ['#7a1f2b', '#1f5a7a', '#3d7a1f', '#a15c00', '#5b2b86', '#00796b', '#b0306a', '#4e5b31', '#8a4b2f', '#34495e'];
 const MAX_SRC = 2000; // longest side of the photo we keep in memory while cropping
 const OUT = 1200; // width of the flattened board image
@@ -69,19 +70,24 @@ async function listView() {
 
 // ---------- new puzzle: photo + crop ----------
 async function newPuzzleView() {
-  const input = h('input', { type: 'file', accept: 'image/*', class: 'file-input', id: 'photo' });
+  // `capture` makes phones open the camera straight away; the second input opens the photo library.
+  const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'file-input', id: 'camera' });
+  const library = h('input', { type: 'file', accept: 'image/*', class: 'file-input', id: 'photo' });
   app.append(
     header('New puzzle', () => go('#/')),
     h('p', { class: 'hint' }, 'Take a photo of the puzzle grid, as straight and well lit as you can.'),
-    input,
-    h('label', { class: 'button primary', for: 'photo', style: { display: 'inline-block' } }, 'Take or choose a photo'),
+    camera, library,
+    h('div', { class: 'row' },
+      h('label', { class: 'button primary', for: 'camera' }, '📷 Take photo'),
+      h('label', { class: 'button', for: 'photo' }, '🖼 Choose from photos')),
   );
-  input.addEventListener('change', async () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    const src = await loadImage(file);
-    cropStep(src);
-  });
+  for (const input of [camera, library]) {
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      cropStep(await loadImage(file));
+    });
+  }
 }
 
 async function loadImage(file) {
@@ -282,16 +288,22 @@ async function detailsView(existing, flatCanvas) {
   cleanup = () => URL.revokeObjectURL(imgUrl);
 
   const name = h('input', { type: 'text', value: existing?.name ?? '', placeholder: 'e.g. Book 1, puzzle 12' });
-  const people = h('textarea', {
-    placeholder: 'One name per line, e.g.\nAnna\nBert\nClara',
-    value: existing?.people.map((p) => p.name).join('\n') ?? '',
-  });
+  // People are A, B, C… plus V for the victim, like in the books.
+  let suspects = existing ? existing.people.filter((x) => !x.victim).length : rows - 1;
+  let suspectsTouched = !!existing;
+  const suspectsOut = h('output', {}, suspects);
+  const lettersHint = h('p', { class: 'hint' });
+  const showLetters = () => {
+    suspectsOut.textContent = suspects;
+    lettersHint.textContent = [...suspectLetters(suspects), 'V (victim)'].join(', ');
+  };
   const cells = h('div', { class: 'cells' });
   const img = h('img', { src: imgUrl, alt: '' });
   const board = h('div', { class: 'board', style: { maxWidth: '520px' } }, img, cells);
 
   const rowsOut = h('output', {}, rows), colsOut = h('output', {}, cols);
   const drawGrid = () => {
+    if (!suspectsTouched) { suspects = Math.min(rows, cols) - 1; showLetters(); }
     rowsOut.textContent = rows;
     colsOut.textContent = cols;
     cells.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
@@ -306,11 +318,13 @@ async function detailsView(existing, flatCanvas) {
   function getCols() { return cols; }
 
   async function save() {
-    const names = people.value.split('\n').map((s) => s.trim()).filter(Boolean);
     const old = existing?.people ?? [];
-    const list = names.map((n, i) => {
+    const list = [...suspectLetters(suspects), 'V'].map((n, i) => {
       const keep = old.find((p) => p.name === n);
-      return keep ?? { id: 'p' + uid(), name: n, color: COLORS[i % COLORS.length] };
+      if (keep) return keep;
+      return n === 'V'
+        ? { id: 'pV', name: 'V', victim: true, color: VICTIM_COLOR }
+        : { id: 'p' + n, name: n, color: COLORS[i % COLORS.length] };
     });
     const ids = new Set(list.map((p) => p.id));
     // keep marks that still fit the grid and still refer to a known person
@@ -340,7 +354,12 @@ async function detailsView(existing, flatCanvas) {
       h('div', { class: 'field' }, h('span', {}, 'Rows'), stepper(getRows, (v) => (rows = v))),
       h('div', { class: 'field' }, h('span', {}, 'Columns'), stepper(getCols, (v) => (cols = v)))),
     h('label', { class: 'field' }, h('span', {}, 'Name'), name),
-    h('label', { class: 'field' }, h('span', {}, 'People in this puzzle'), people),
+    h('div', { class: 'field' }, h('span', {}, 'Suspects (not counting the victim)'),
+      h('div', { class: 'stepper' },
+        h('button', { onclick: () => { suspects = Math.max(1, suspects - 1); suspectsTouched = true; showLetters(); } }, '−'),
+        suspectsOut,
+        h('button', { onclick: () => { suspects = Math.min(20, suspects + 1); suspectsTouched = true; showLetters(); } }, '+')),
+      lettersHint),
     h('div', { class: 'row' },
       !isNew && h('button', {
         class: 'danger',
@@ -354,6 +373,12 @@ async function detailsView(existing, flatCanvas) {
       h('button', { class: 'primary', onclick: save }, isNew ? 'Start puzzle' : 'Save')),
   );
   drawGrid();
+  showLetters();
+}
+
+// A, B, C… skipping V, which is reserved for the victim.
+function suspectLetters(n) {
+  return 'ABCDEFGHIJKLMNOPQRSTUWXYZ'.slice(0, n).split('');
 }
 
 // ---------- board ----------
@@ -406,7 +431,7 @@ async function boardView(id) {
       onclick: () => { tool = id; render(); },
     }, chip, h('span', { class: 'label' }, label));
     toolsEl.replaceChildren(
-      ...p.people.map((x) => toolBtn(x.id, h('span', { class: 'chip', style: { background: x.color } }, initials(x.name)), x.name)),
+      ...p.people.map((x) => toolBtn(x.id, h('span', { class: 'chip', style: { background: x.color } }, initials(x.name)), x.victim ? 'Victim' : x.name.length > 1 ? x.name : '')),
       toolBtn('x', h('span', { class: 'chip x' }, '✕'), 'Not here'),
       toolBtn('erase', h('span', { class: 'chip erase' }, '⌫'), 'Erase'),
     );

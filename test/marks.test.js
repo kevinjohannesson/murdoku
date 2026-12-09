@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { emptyMarks, applyTool, History, initials } from '../js/marks.js';
 import { squareToQuad } from '../js/warp.js';
 
-test('placing a person moves them if already on the board', () => {
+test('a person can be pencilled into several squares', () => {
   let m = emptyMarks(3, 3);
   m = applyTool(m, 0, 0, 'p1');
   m = applyTool(m, 2, 1, 'p1');
-  assert.equal(m[0][0], '');
+  assert.equal(m[0][0], 'p1');
   assert.equal(m[2][1], 'p1');
 });
 
@@ -42,6 +42,7 @@ test('undo and redo', () => {
 test('initials', () => {
   assert.equal(initials('Anna de Vries'), 'AV');
   assert.equal(initials('bob'), 'BO');
+  assert.equal(initials('A'), 'A');
 });
 
 test('square-to-quad maps corners exactly', () => {
