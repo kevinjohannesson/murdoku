@@ -1,31 +1,44 @@
-// Pure board logic. A board is an array of rows; each cell is
-// '' (empty), 'x' (ruled out) or a person id.
+// Pure board logic. A board is an array of rows; each cell is an array of
+// marks: [] (empty), ['x'] (nobody here) or one or more person ids.
 
 export function emptyMarks(rows, cols) {
-  return Array.from({ length: rows }, () => Array(cols).fill(''));
+  return Array.from({ length: rows }, () => Array.from({ length: cols }, () => []));
 }
 
 export function cloneMarks(m) {
-  return m.map((r) => r.slice());
+  return m.map((r) => r.map((cell) => cell.slice()));
+}
+
+// Older saves stored one string per cell; turn those into arrays.
+export function normalizeMarks(m, rows, cols) {
+  const out = emptyMarks(rows, cols);
+  (m ?? []).forEach((row, r) => row.forEach((v, c) => {
+    if (r >= rows || c >= cols) return;
+    out[r][c] = Array.isArray(v) ? v.slice() : v ? [v] : [];
+  }));
+  return out;
 }
 
 // Apply a tool to a cell and return the new board (input is untouched).
 // tool: 'x' | 'erase' | a person id.
 export function applyTool(marks, r, c, tool) {
   const next = cloneMarks(marks);
-  const cur = next[r][c];
+  const cell = next[r][c];
   if (tool === 'erase') {
-    next[r][c] = '';
-  } else if (cur === tool) {
-    next[r][c] = ''; // tapping the same mark again clears it
+    next[r][c] = [];
+  } else if (tool === 'x') {
+    next[r][c] = cell.length === 1 && cell[0] === 'x' ? [] : ['x'];
+  } else if (cell.includes(tool)) {
+    next[r][c] = cell.filter((v) => v !== tool); // tapping again removes that letter
   } else {
-    next[r][c] = tool;
+    next[r][c] = [...cell.filter((v) => v !== 'x'), tool].sort();
   }
   return next;
 }
 
 export function sameMarks(a, b) {
-  return a.length === b.length && a.every((row, r) => row.every((v, c) => v === b[r][c]));
+  return a.length === b.length &&
+    a.every((row, r) => row.length === b[r].length && row.every((v, c) => v.join() === b[r][c].join()));
 }
 
 // Undo/redo history around a board.

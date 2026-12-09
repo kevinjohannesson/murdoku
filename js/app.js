@@ -1,5 +1,5 @@
 import { listPuzzles, getPuzzle, putPuzzle, deletePuzzle } from './db.js';
-import { emptyMarks, applyTool, History, initials } from './marks.js';
+import { emptyMarks, applyTool, History, initials, normalizeMarks } from './marks.js';
 import { warpImageData } from './warp.js';
 
 const app = document.getElementById('app');
@@ -59,8 +59,8 @@ async function listView() {
       ? h('div', { class: 'list' }, puzzles.map((p) => {
           const url = URL.createObjectURL(p.thumb || p.image);
           urls.push(url);
-          return h('a', { class: 'tile', href: `#/p/${p.id}` },
-            h('img', { src: url, alt: '' }),
+          return h('a', { class: 'tile' + (p.solved ? ' solved' : ''), href: `#/p/${p.id}` },
+            h('div', { class: 'thumb' }, h('img', { src: url, alt: '' }), p.solved && h('span', { class: 'badge' }, '✓ Solved')),
             h('div', { class: 'name' }, p.name || 'Untitled'),
             h('div', { class: 'date' }, new Date(p.updated).toLocaleDateString()));
         }))
@@ -70,24 +70,66 @@ async function listView() {
 
 // ---------- new puzzle: photo + crop ----------
 async function newPuzzleView() {
-  // `capture` makes phones open the camera straight away; the second input opens the photo library.
-  const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'file-input', id: 'camera' });
+  // The camera runs inside the page (getUserMedia), so the phone never switches to
+  // its camera app, which on some phones unloads the browser and loses the photo.
   const library = h('input', { type: 'file', accept: 'image/*', class: 'file-input', id: 'photo' });
   app.append(
     header('New puzzle', () => go('#/')),
     h('p', { class: 'hint' }, 'Take a photo of the puzzle grid, as straight and well lit as you can.'),
-    camera, library,
+    library,
     h('div', { class: 'row' },
-      h('label', { class: 'button primary', for: 'camera' }, '📷 Take photo'),
+      navigator.mediaDevices?.getUserMedia && h('button', { class: 'primary', onclick: cameraStep }, '📷 Take photo'),
       h('label', { class: 'button', for: 'photo' }, '🖼 Choose from photos')),
   );
-  for (const input of [camera, library]) {
+  for (const input of [library]) {
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) return;
       cropStep(await loadImage(file));
     });
   }
+}
+
+async function cameraStep() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
+      audio: false,
+    });
+  } catch (err) {
+    console.error(err);
+    alertBox('The camera could not be opened. Check that this site may use the camera, or use "Choose from photos" instead.');
+    return;
+  }
+  const stop = () => stream.getTracks().forEach((t) => t.stop());
+  const video = h('video', { autoplay: true, playsInline: true, muted: true });
+  video.setAttribute('playsinline', '');
+  video.srcObject = stream;
+  const shoot = () => {
+    if (!video.videoWidth) return;
+    const w = video.videoWidth, hh = video.videoHeight;
+    const scale = Math.min(1, MAX_SRC / Math.max(w, hh));
+    const c = h('canvas', { width: Math.round(w * scale), height: Math.round(hh * scale) });
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    stop();
+    cropStep(c);
+  };
+  app.replaceChildren(
+    header('Take photo', () => { stop(); route(); }),
+    h('div', { class: 'camera' }, video),
+    h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '12px' } },
+      h('button', { class: 'shutter', 'aria-label': 'Take photo', onclick: shoot })),
+  );
+  cleanup = stop;
+}
+
+function alertBox(text) {
+  const d = h('dialog', {}, h('p', {}, text), h('div', { class: 'row' }, h('span', { class: 'spacer' }),
+    h('button', { class: 'primary', onclick: () => d.close() }, 'OK')));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
 }
 
 async function loadImage(file) {
@@ -328,10 +370,8 @@ async function detailsView(existing, flatCanvas) {
     });
     const ids = new Set(list.map((p) => p.id));
     // keep marks that still fit the grid and still refer to a known person
-    const marks = emptyMarks(rows, cols);
-    (existing?.marks ?? []).forEach((row, r) => row.forEach((v, c) => {
-      if (r < rows && c < cols && (v === 'x' || ids.has(v))) marks[r][c] = v;
-    }));
+    const marks = normalizeMarks(existing?.marks, rows, cols)
+      .map((row) => row.map((cell) => cell.filter((v) => v === 'x' || ids.has(v))));
     const now = Date.now();
     const p = {
       ...(existing ?? { id: uid(), created: now }),
@@ -385,7 +425,7 @@ function suspectLetters(n) {
 async function boardView(id) {
   const p = await getPuzzle(id);
   if (!p) return go('#/');
-  const hist = new History(p.marks);
+  const hist = new History(normalizeMarks(p.marks, p.rows, p.cols));
   let tool = p.people[0]?.id ?? 'x';
   const byId = Object.fromEntries(p.people.map((x) => [x.id, x]));
   const imgUrl = URL.createObjectURL(p.image);
@@ -403,12 +443,22 @@ async function boardView(id) {
   const toolsEl = h('div', { class: 'tools' });
   const undoBtn = h('button', { onclick: () => { if (hist.undo()) { persist(); render(); } } }, '↶ Undo');
   const redoBtn = h('button', { onclick: () => { if (hist.redo()) { persist(); render(); } } }, '↷ Redo');
+  const solvedBtn = h('button', {
+    onclick: () => {
+      p.solved = !p.solved;
+      p.solvedAt = p.solved ? Date.now() : undefined;
+      persist();
+      render();
+    },
+  });
 
   function sizeBoard() {
     // Fit the board between the header and the toolbar on any screen.
     const aspect = img.naturalHeight / img.naturalWidth || p.rows / p.cols;
     const availW = app.clientWidth - 24;
-    const availH = window.innerHeight - 260;
+    const top = board.getBoundingClientRect().top + window.scrollY;
+    const toolbar = app.querySelector('.toolbar');
+    const availH = window.innerHeight - top - (toolbar?.offsetHeight ?? 200) - 16;
     const w = Math.max(240, Math.min(availW, availH / aspect));
     board.style.width = w + 'px';
     board.style.height = w * aspect + 'px';
@@ -418,8 +468,13 @@ async function boardView(id) {
   function render() {
     cells.replaceChildren(...hist.marks.flatMap((row, r) => row.map((v, c) => {
       let inner = null;
-      if (v === 'x') inner = h('span', { class: 'x' }, '✕');
-      else if (byId[v]) inner = h('span', { class: 'person', style: { background: byId[v].color } }, initials(byId[v].name));
+      const people = v.filter((id) => byId[id]);
+      if (v[0] === 'x') inner = h('span', { class: 'x' }, '✕');
+      else if (people.length) {
+        const n = people.length;
+        inner = h('span', { class: 'people n' + (n === 1 ? 1 : n <= 4 ? 4 : 9) }, people.map((id) =>
+          h('span', { class: 'person', style: { background: byId[id].color } }, initials(byId[id].name))));
+      }
       return h('button', {
         class: 'cell',
         'aria-label': `Row ${r + 1}, column ${c + 1}`,
@@ -435,6 +490,9 @@ async function boardView(id) {
       toolBtn('x', h('span', { class: 'chip x' }, '✕'), 'Not here'),
       toolBtn('erase', h('span', { class: 'chip erase' }, '⌫'), 'Erase'),
     );
+    solvedBtn.textContent = p.solved ? '✓ Solved' : 'Mark as solved';
+    solvedBtn.classList.toggle('primary', !!p.solved);
+    board.classList.toggle('is-solved', !!p.solved);
     undoBtn.disabled = !hist.past.length;
     redoBtn.disabled = !hist.future.length;
   }
@@ -448,11 +506,11 @@ async function boardView(id) {
         onclick: () => {
           if (confirm('Clear the whole board?') && hist.set(emptyMarks(p.rows, p.cols))) { persist(); render(); }
         },
-      }, 'Clear'))),
+      }, 'Clear'), solvedBtn)),
   );
   img.onload = sizeBoard;
-  sizeBoard();
   render();
+  sizeBoard();
   window.addEventListener('resize', sizeBoard);
   window.addEventListener('pagehide', flush);
   cleanup = () => {
