@@ -1,5 +1,5 @@
 import { listPuzzles, getPuzzle, putPuzzle, deletePuzzle } from './db.js';
-import { emptyMarks, applyTool, History, initials, normalizeMarks } from './marks.js';
+import { emptyMarks, applyTool, History, initials, normalizeMarks, isConfirmed, confirmedId } from './marks.js';
 import { warpImageData } from './warp.js';
 
 const app = document.getElementById('app');
@@ -371,7 +371,7 @@ async function detailsView(existing, flatCanvas) {
     const ids = new Set(list.map((p) => p.id));
     // keep marks that still fit the grid and still refer to a known person
     const marks = normalizeMarks(existing?.marks, rows, cols)
-      .map((row) => row.map((cell) => cell.filter((v) => v === 'x' || ids.has(v))));
+      .map((row) => row.map((cell) => cell.filter((v) => v === 'x' || ids.has(v.replace(/^=/, '')))));
     const now = Date.now();
     const p = {
       ...(existing ?? { id: uid(), created: now }),
@@ -469,8 +469,12 @@ async function boardView(id) {
     cells.replaceChildren(...hist.marks.flatMap((row, r) => row.map((v, c) => {
       let inner = null;
       const people = v.filter((id) => byId[id]);
-      if (v[0] === 'x') inner = h('span', { class: 'x' }, '✕');
-      else if (people.length) {
+      const conf = confirmedId(v);
+      if (v[0] === 'x') inner = cross();
+      else if (conf && byId[conf]) {
+        inner = h('span', { class: 'people n1' },
+          h('span', { class: 'person confirmed', style: { background: byId[conf].color } }, initials(byId[conf].name)));
+      } else if (people.length) {
         const n = people.length;
         inner = h('span', { class: 'people n' + (n === 1 ? 1 : n <= 4 ? 4 : 9) }, people.map((id) =>
           h('span', { class: 'person', style: { background: byId[id].color } }, initials(byId[id].name))));
@@ -478,7 +482,15 @@ async function boardView(id) {
       return h('button', {
         class: 'cell',
         'aria-label': `Row ${r + 1}, column ${c + 1}`,
-        onclick: () => { if (hist.set(applyTool(hist.marks, r, c, tool))) { persist(); render(); } },
+        onclick: () => {
+          if (hist.set(applyTool(hist.marks, r, c, tool))) { persist(); render(); return; }
+          // Explain why nothing happened.
+          if (tool === 'confirm' && !isConfirmed(v)) {
+            toast(people.length > 1 ? 'Leave just one letter in this square to confirm it.' : 'Put a letter in this square first, then confirm it.');
+          } else if (isConfirmed(v) && tool !== 'erase') {
+            toast('This square is confirmed. Tap it with ✓ Confirm to unlock it.');
+          }
+        },
       }, inner);
     })));
     const toolBtn = (id, chip, label) => h('button', {
@@ -487,7 +499,8 @@ async function boardView(id) {
     }, chip, h('span', { class: 'label' }, label));
     toolsEl.replaceChildren(
       ...p.people.map((x) => toolBtn(x.id, h('span', { class: 'chip', style: { background: x.color } }, initials(x.name)), x.victim ? 'Victim' : x.name.length > 1 ? x.name : '')),
-      toolBtn('x', h('span', { class: 'chip x' }, '✕'), 'Not here'),
+      toolBtn('confirm', h('span', { class: 'chip confirm' }, '✓'), 'Confirm'),
+      toolBtn('x', h('span', { class: 'chip x' }, cross()), 'Not here'),
       toolBtn('erase', h('span', { class: 'chip erase' }, '⌫'), 'Erase'),
     );
     solvedBtn.textContent = p.solved ? '✓ Solved' : 'Mark as solved';
@@ -519,6 +532,28 @@ async function boardView(id) {
     window.removeEventListener('pagehide', flush);
     URL.revokeObjectURL(imgUrl);
   };
+}
+
+// A bold cross with a white outline so it stands out on any photo.
+function cross() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('class', 'x');
+  svg.innerHTML =
+    '<path d="M22 22 L78 78 M78 22 L22 78" stroke="#fff" stroke-width="24" stroke-linecap="round"/>' +
+    '<path d="M22 22 L78 78 M78 22 L22 78" stroke="currentColor" stroke-width="14" stroke-linecap="round"/>';
+  return svg;
+}
+
+let toastTimer;
+function toast(text) {
+  let el = document.querySelector('.toast');
+  if (!el) document.body.append((el = h('div', { class: 'toast', role: 'status' })));
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
 function header(title, onBack, ...extra) {

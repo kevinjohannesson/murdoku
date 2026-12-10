@@ -18,3 +18,9 @@ npm test    # unit tests for the board logic and perspective math
 ```
 
 Pushing to `main` deploys to GitHub Pages via `.github/workflows/pages.yml`.
+
+## Tools on the board
+
+- **A, B, C… / V:** pencil a person into a square. Several letters can share a square; tap again to remove one.
+- **✓ Confirm:** tap a square holding exactly one letter. It locks that person in, puts an X in every other square of the same row and column, and removes their pencil marks elsewhere. This follows the usual "one person per row and column" rule, so it's a manual step for puzzles where that rule doesn't apply. Tap again with Confirm to unlock (the X's stay; use Undo to take them back).
+- **✕ Not here** and **Erase**.

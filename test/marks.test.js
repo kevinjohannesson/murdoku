@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyMarks, applyTool, History, initials, normalizeMarks } from '../js/marks.js';
+import { emptyMarks, applyTool, History, initials, normalizeMarks, sameMarks } from '../js/marks.js';
 import { squareToQuad } from '../js/warp.js';
 
 test('a person can be pencilled into several squares', () => {
@@ -60,4 +60,42 @@ test('square-to-quad maps corners exactly', () => {
     const p = f(u, v);
     assert.ok(Math.abs(p.x - q[i].x) < 1e-6 && Math.abs(p.y - q[i].y) < 1e-6);
   });
+});
+
+test('confirm fills row and column with X and removes the person elsewhere', () => {
+  let m = emptyMarks(3, 3);
+  m = applyTool(m, 2, 2, 'pA'); // pencil mark elsewhere
+  m = applyTool(m, 0, 2, 'pB'); // someone in the same column
+  m = applyTool(m, 1, 1, 'pA');
+  m = applyTool(m, 1, 1, 'confirm');
+  assert.deepEqual(m[1][1], ['=pA']);
+  assert.deepEqual(m[1][0], ['x']);
+  assert.deepEqual(m[1][2], ['x']);
+  assert.deepEqual(m[0][1], ['x']);
+  assert.deepEqual(m[2][1], ['x']);
+  assert.deepEqual(m[2][2], []); // A's other pencil mark is gone
+  assert.deepEqual(m[0][2], ['pB']); // untouched, not in row or column
+  assert.deepEqual(m[0][0], []);
+});
+
+test('confirm needs exactly one person; confirmed squares are locked', () => {
+  let m = applyTool(applyTool(emptyMarks(2, 2), 0, 0, 'pA'), 0, 0, 'pB');
+  assert.ok(sameMarks(applyTool(m, 0, 0, 'confirm'), m));
+  assert.ok(sameMarks(applyTool(emptyMarks(2, 2), 0, 0, 'confirm'), emptyMarks(2, 2)));
+  m = applyTool(applyTool(emptyMarks(2, 2), 0, 0, 'pA'), 0, 0, 'confirm');
+  assert.deepEqual(applyTool(m, 0, 0, 'pB')[0][0], ['=pA']);
+  assert.deepEqual(applyTool(m, 0, 0, 'x')[0][0], ['=pA']);
+  assert.deepEqual(applyTool(m, 0, 0, 'confirm')[0][0], ['pA']);
+  assert.deepEqual(applyTool(m, 0, 0, 'erase')[0][0], []);
+});
+
+test('a second confirm does not overwrite an earlier confirmed person', () => {
+  let m = applyTool(applyTool(emptyMarks(3, 3), 0, 0, 'pA'), 0, 0, 'confirm');
+  m = applyTool(m, 1, 1, 'erase'); // pretend this square was freed
+  m = applyTool(applyTool(m, 0, 0, 'erase'), 0, 0, 'pA');
+  m = applyTool(m, 0, 0, 'confirm');
+  m = applyTool(m, 2, 0, 'erase');
+  m = applyTool(applyTool(applyTool(m, 0, 2, 'erase'), 0, 2, 'pB'), 0, 2, 'confirm');
+  assert.deepEqual(m[0][0], ['=pA']);
+  assert.deepEqual(m[0][2], ['=pB']);
 });

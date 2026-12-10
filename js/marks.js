@@ -19,13 +19,33 @@ export function normalizeMarks(m, rows, cols) {
   return out;
 }
 
+// A confirmed person is stored as '=<id>' and is the only entry in its cell.
+export const isConfirmed = (cell) => cell.length === 1 && cell[0].startsWith('=');
+export const confirmedId = (cell) => (isConfirmed(cell) ? cell[0].slice(1) : null);
+
 // Apply a tool to a cell and return the new board (input is untouched).
-// tool: 'x' | 'erase' | a person id.
+// tool: 'x' | 'erase' | 'confirm' | a person id.
 export function applyTool(marks, r, c, tool) {
   const next = cloneMarks(marks);
   const cell = next[r][c];
   if (tool === 'erase') {
     next[r][c] = [];
+  } else if (tool === 'confirm') {
+    if (isConfirmed(cell)) {
+      next[r][c] = [confirmedId(cell)]; // un-confirm; the X's stay (use undo to remove them)
+    } else {
+      const people = cell.filter((v) => v !== 'x');
+      if (people.length !== 1) return next; // nothing to confirm, or not clear who
+      const id = people[0];
+      next.forEach((row, rr) => row.forEach((other, cc) => {
+        if ((rr === r && cc === c) || isConfirmed(other)) return;
+        if (rr === r || cc === c) row[cc] = ['x']; // nobody else in this row or column
+        else row[cc] = other.filter((v) => v !== id); // this person isn't anywhere else
+      }));
+      next[r][c] = ['=' + id];
+    }
+  } else if (isConfirmed(cell)) {
+    return next; // confirmed squares are locked; use Confirm again or Erase
   } else if (tool === 'x') {
     next[r][c] = cell.length === 1 && cell[0] === 'x' ? [] : ['x'];
   } else if (cell.includes(tool)) {
