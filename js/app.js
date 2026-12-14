@@ -40,7 +40,7 @@ async function route() {
     else await listView();
   } catch (err) {
     console.error(err);
-    app.replaceChildren(h('p', {}, 'Something went wrong: ' + err.message), h('a', { class: 'button', href: '#/' }, 'Back to puzzles'));
+    app.replaceChildren(h('p', {}, 'Er ging iets mis: ' + err.message), h('a', { class: 'button', href: '#/' }, 'Terug naar puzzels'));
   }
   window.scrollTo(0, 0);
 }
@@ -54,17 +54,17 @@ async function listView() {
   cleanup = () => urls.forEach(URL.revokeObjectURL);
   app.append(
     h('h1', {}, 'Murdoku'),
-    h('button', { class: 'primary', onclick: () => go('#/new') }, '+ New puzzle from a photo'),
+    h('button', { class: 'primary', onclick: () => go('#/new') }, '+ Nieuwe puzzel van een foto'),
     puzzles.length
       ? h('div', { class: 'list' }, puzzles.map((p) => {
           const url = URL.createObjectURL(p.thumb || p.image);
           urls.push(url);
           return h('a', { class: 'tile' + (p.solved ? ' solved' : ''), href: `#/p/${p.id}` },
-            h('div', { class: 'thumb' }, h('img', { src: url, alt: '' }), p.solved && h('span', { class: 'badge' }, '✓ Solved')),
-            h('div', { class: 'name' }, p.name || 'Untitled'),
-            h('div', { class: 'date' }, new Date(p.updated).toLocaleDateString()));
+            h('div', { class: 'thumb' }, h('img', { src: url, alt: '' }), p.solved && h('span', { class: 'badge' }, '✓ Opgelost')),
+            h('div', { class: 'name' }, p.name || 'Naamloos'),
+            h('div', { class: 'date' }, new Date(p.updated).toLocaleDateString('nl-NL')));
         }))
-      : h('div', { class: 'empty' }, 'No puzzles yet. Take a photo of a puzzle in the book to start.'),
+      : h('div', { class: 'empty' }, 'Nog geen puzzels. Maak een foto van een puzzel uit het boek om te beginnen.'),
   );
 }
 
@@ -74,12 +74,12 @@ async function newPuzzleView() {
   // its camera app, which on some phones unloads the browser and loses the photo.
   const library = h('input', { type: 'file', accept: 'image/*', class: 'file-input', id: 'photo' });
   app.append(
-    header('New puzzle', () => go('#/')),
-    h('p', { class: 'hint' }, 'Take a photo of the puzzle grid, as straight and well lit as you can.'),
+    header('Nieuwe puzzel', () => go('#/')),
+    h('p', { class: 'hint' }, 'Maak een foto van het puzzelrooster, zo recht en zo goed belicht als het lukt.'),
     library,
     h('div', { class: 'row' },
-      navigator.mediaDevices?.getUserMedia && h('button', { class: 'primary', onclick: cameraStep }, '📷 Take photo'),
-      h('label', { class: 'button', for: 'photo' }, '🖼 Choose from photos')),
+      navigator.mediaDevices?.getUserMedia && h('button', { class: 'primary', onclick: cameraStep }, '📷 Foto maken'),
+      h('label', { class: 'button', for: 'photo' }, '🖼 Kies uit foto\'s')),
   );
   for (const input of [library]) {
     input.addEventListener('change', async () => {
@@ -99,7 +99,7 @@ async function cameraStep() {
     });
   } catch (err) {
     console.error(err);
-    alertBox('The camera could not be opened. Check that this site may use the camera, or use "Choose from photos" instead.');
+    alertBox('De camera kon niet worden geopend. Controleer of deze site de camera mag gebruiken, of kies "Kies uit foto\'s".');
     return;
   }
   const stop = () => stream.getTracks().forEach((t) => t.stop());
@@ -116,17 +116,17 @@ async function cameraStep() {
     cropStep(c);
   };
   app.replaceChildren(
-    header('Take photo', () => { stop(); route(); }),
+    header('Foto maken', () => { stop(); route(); }),
     h('div', { class: 'camera' }, video),
     h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '12px' } },
-      h('button', { class: 'shutter', 'aria-label': 'Take photo', onclick: shoot })),
+      h('button', { class: 'shutter', 'aria-label': 'Foto maken', onclick: shoot })),
   );
   cleanup = stop;
 }
 
 function alertBox(text) {
   const d = h('dialog', {}, h('p', {}, text), h('div', { class: 'row' }, h('span', { class: 'spacer' }),
-    h('button', { class: 'primary', onclick: () => d.close() }, 'OK')));
+    h('button', { class: 'primary', onclick: () => d.close() }, 'Oké')));
   d.addEventListener('close', () => d.remove());
   document.body.append(d);
   d.showModal();
@@ -173,13 +173,13 @@ function cropStep(src) {
   const canvas = h('canvas');
   const wrap = h('div', { class: 'crop-wrap' }, canvas);
   app.replaceChildren(
-    header('Line up the corners', () => go('#/')),
-    h('p', { class: 'hint' }, 'Drag the four dots onto the outer corners of the puzzle grid.'),
+    header('Zet de hoeken goed', () => go('#/')),
+    h('p', { class: 'hint' }, 'Sleep de vier stippen naar de buitenste hoeken van het puzzelrooster.'),
     wrap,
     h('div', { class: 'row', style: { marginTop: '12px' } },
-      h('button', { onclick: () => { src = rotate(src); quad = defaultQuad(src); layout(); } }, '↻ Rotate'),
+      h('button', { onclick: () => { src = rotate(src); quad = defaultQuad(src); layout(); } }, '↻ Draaien'),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'primary', onclick: () => detailsView(null, flatten(src, quad)) }, 'Next')),
+      h('button', { class: 'primary', onclick: () => detailsView(null, flatten(src, quad)) }, 'Volgende')),
   );
 
   let view = { s: 1, ox: 0, oy: 0 }, drag = -1, dpr = 1;
@@ -329,7 +329,7 @@ async function detailsView(existing, flatCanvas) {
   const imgUrl = URL.createObjectURL(isNew ? await toBlob(flatCanvas, 0.9) : existing.image);
   cleanup = () => URL.revokeObjectURL(imgUrl);
 
-  const name = h('input', { type: 'text', value: existing?.name ?? '', placeholder: 'e.g. Book 1, puzzle 12' });
+  const name = h('input', { type: 'text', value: existing?.name ?? '', placeholder: 'bijv. Boek 1, puzzel 12' });
   // People are A, B, C… plus V for the victim, like in the books.
   let suspects = existing ? existing.people.filter((x) => !x.victim).length : rows - 1;
   let suspectsTouched = !!existing;
@@ -337,7 +337,7 @@ async function detailsView(existing, flatCanvas) {
   const lettersHint = h('p', { class: 'hint' });
   const showLetters = () => {
     suspectsOut.textContent = suspects;
-    lettersHint.textContent = [...suspectLetters(suspects), 'V (victim)'].join(', ');
+    lettersHint.textContent = [...suspectLetters(suspects), 'V (slachtoffer)'].join(', ');
   };
   const cells = h('div', { class: 'cells' });
   const img = h('img', { src: imgUrl, alt: '' });
@@ -375,7 +375,7 @@ async function detailsView(existing, flatCanvas) {
     const now = Date.now();
     const p = {
       ...(existing ?? { id: uid(), created: now }),
-      name: name.value.trim() || 'Untitled puzzle',
+      name: name.value.trim() || 'Naamloze puzzel',
       rows, cols, people: list, marks, updated: now,
     };
     if (isNew) {
@@ -387,14 +387,14 @@ async function detailsView(existing, flatCanvas) {
   }
 
   app.replaceChildren(
-    header(isNew ? 'Puzzle details' : 'Edit puzzle', () => (isNew ? go('#/') : history.back())),
+    header(isNew ? 'Puzzelgegevens' : 'Puzzel bewerken', () => (isNew ? go('#/') : history.back())),
     board,
-    h('p', { class: 'hint' }, 'Set rows and columns so the dashed lines match the squares in the photo.'),
+    h('p', { class: 'hint' }, 'Stel de rijen en kolommen zo in dat de stippellijnen over de vakjes op de foto vallen.'),
     h('div', { class: 'row', style: { gap: '24px' } },
-      h('div', { class: 'field' }, h('span', {}, 'Rows'), stepper(getRows, (v) => (rows = v))),
-      h('div', { class: 'field' }, h('span', {}, 'Columns'), stepper(getCols, (v) => (cols = v)))),
-    h('label', { class: 'field' }, h('span', {}, 'Name'), name),
-    h('div', { class: 'field' }, h('span', {}, 'Suspects (not counting the victim)'),
+      h('div', { class: 'field' }, h('span', {}, 'Rijen'), stepper(getRows, (v) => (rows = v))),
+      h('div', { class: 'field' }, h('span', {}, 'Kolommen'), stepper(getCols, (v) => (cols = v)))),
+    h('label', { class: 'field' }, h('span', {}, 'Naam'), name),
+    h('div', { class: 'field' }, h('span', {}, 'Verdachten (zonder het slachtoffer)'),
       h('div', { class: 'stepper' },
         h('button', { onclick: () => { suspects = Math.max(1, suspects - 1); suspectsTouched = true; showLetters(); } }, '−'),
         suspectsOut,
@@ -404,13 +404,13 @@ async function detailsView(existing, flatCanvas) {
       !isNew && h('button', {
         class: 'danger',
         onclick: async () => {
-          if (!confirm('Delete this puzzle?')) return;
+          if (!confirm('Deze puzzel verwijderen?')) return;
           await deletePuzzle(existing.id);
           go('#/');
         },
-      }, 'Delete puzzle'),
+      }, 'Puzzel verwijderen'),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'primary', onclick: save }, isNew ? 'Start puzzle' : 'Save')),
+      h('button', { class: 'primary', onclick: save }, isNew ? 'Begin puzzel' : 'Opslaan')),
   );
   drawGrid();
   showLetters();
@@ -440,9 +440,10 @@ async function boardView(id) {
   const cells = h('div', { class: 'cells', style: { gridTemplateColumns: `repeat(${p.cols}, 1fr)`, gridTemplateRows: `repeat(${p.rows}, 1fr)` } });
   const img = h('img', { src: imgUrl, alt: '' });
   const board = h('div', { class: 'board' }, img, cells);
+  const lettersEl = h('div', { class: 'letters' });
   const toolsEl = h('div', { class: 'tools' });
-  const undoBtn = h('button', { onclick: () => { if (hist.undo()) { persist(); render(); } } }, '↶ Undo');
-  const redoBtn = h('button', { onclick: () => { if (hist.redo()) { persist(); render(); } } }, '↷ Redo');
+  const undoBtn = toolButton('↶', 'Ongedaan', () => { if (hist.undo()) { persist(); render(); } });
+  const redoBtn = toolButton('↷', 'Opnieuw', () => { if (hist.redo()) { persist(); render(); } });
   const solvedBtn = h('button', {
     onclick: () => {
       p.solved = !p.solved;
@@ -481,29 +482,32 @@ async function boardView(id) {
       }
       return h('button', {
         class: 'cell',
-        'aria-label': `Row ${r + 1}, column ${c + 1}`,
+        'aria-label': `Rij ${r + 1}, kolom ${c + 1}`,
         onclick: () => {
           if (hist.set(applyTool(hist.marks, r, c, tool))) { persist(); render(); return; }
           // Explain why nothing happened.
           if (tool === 'confirm' && !isConfirmed(v)) {
-            toast(people.length > 1 ? 'Leave just one letter in this square to confirm it.' : 'Put a letter in this square first, then confirm it.');
+            toast(people.length > 1 ? 'Laat maar één letter in dit vakje staan, dan kun je hem zeker maken.' : 'Zet eerst een letter in dit vakje en tik er dan met Zeker weten op.');
           } else if (isConfirmed(v) && tool !== 'erase') {
-            toast('This square is confirmed. Tap it with ✓ Confirm to unlock it.');
+            toast('Dit vakje staat vast. Tik erop met ✓ Zeker weten om het los te maken.');
           }
         },
       }, inner);
     })));
-    const toolBtn = (id, chip, label) => h('button', {
-      class: 'tool' + (tool === id ? ' active' : ''),
-      onclick: () => { tool = id; render(); },
-    }, chip, h('span', { class: 'label' }, label));
+    const pick = (id) => () => { tool = id; render(); };
+    lettersEl.replaceChildren(...p.people.map((x) => h('button', {
+      class: 'letter' + (tool === x.id ? ' active' : ''),
+      style: { background: x.color },
+      'aria-label': x.victim ? 'Slachtoffer' : x.name,
+      onclick: pick(x.id),
+    }, initials(x.name))));
     toolsEl.replaceChildren(
-      ...p.people.map((x) => toolBtn(x.id, h('span', { class: 'chip', style: { background: x.color } }, initials(x.name)), x.victim ? 'Victim' : x.name.length > 1 ? x.name : '')),
-      toolBtn('confirm', h('span', { class: 'chip confirm' }, '✓'), 'Confirm'),
-      toolBtn('x', h('span', { class: 'chip x' }, cross()), 'Not here'),
-      toolBtn('erase', h('span', { class: 'chip erase' }, '⌫'), 'Erase'),
+      toolButton(h('span', { class: 'chip confirm' }, '✓'), 'Zeker weten', pick('confirm'), tool === 'confirm'),
+      toolButton(h('span', { class: 'chip x' }, cross()), 'Niet hier', pick('x'), tool === 'x'),
+      toolButton(h('span', { class: 'chip erase' }, '⌫'), 'Gum', pick('erase'), tool === 'erase'),
+      undoBtn, redoBtn,
     );
-    solvedBtn.textContent = p.solved ? '✓ Solved' : 'Mark as solved';
+    solvedBtn.textContent = p.solved ? '✓ Opgelost' : 'Markeer als opgelost';
     solvedBtn.classList.toggle('primary', !!p.solved);
     board.classList.toggle('is-solved', !!p.solved);
     undoBtn.disabled = !hist.past.length;
@@ -511,15 +515,17 @@ async function boardView(id) {
   }
 
   app.append(
-    header(p.name, () => go('#/'), h('button', { onclick: () => { flush(); go(`#/edit/${p.id}`); } }, 'Edit')),
+    header(p.name, () => go('#/'), h('button', { onclick: () => { flush(); go(`#/edit/${p.id}`); } }, 'Bewerken')),
     board,
-    h('div', { class: 'toolbar' }, toolsEl, h('div', { class: 'history' }, undoBtn, redoBtn,
+    h('div', { class: 'toolbar' }, lettersEl, toolsEl),
+    // Rarely used, so these sit below the toolbar (scroll down to reach them).
+    h('div', { class: 'extras' }, solvedBtn,
       h('button', {
         class: 'danger',
         onclick: () => {
-          if (confirm('Clear the whole board?') && hist.set(emptyMarks(p.rows, p.cols))) { persist(); render(); }
+          if (confirm('Het hele bord leegmaken?') && hist.set(emptyMarks(p.rows, p.cols))) { persist(); render(); }
         },
-      }, 'Clear'), solvedBtn)),
+      }, 'Bord leegmaken')),
   );
   img.onload = sizeBoard;
   render();
@@ -532,6 +538,12 @@ async function boardView(id) {
     window.removeEventListener('pagehide', flush);
     URL.revokeObjectURL(imgUrl);
   };
+}
+
+function toolButton(icon, label, onclick, active = false) {
+  return h('button', { class: 'tool' + (active ? ' active' : ''), onclick },
+    typeof icon === 'string' ? h('span', { class: 'chip icon' }, icon) : icon,
+    h('span', { class: 'label' }, label));
 }
 
 // A bold cross with a white outline so it stands out on any photo.
@@ -558,7 +570,7 @@ function toast(text) {
 
 function header(title, onBack, ...extra) {
   return h('header', { class: 'bar' },
-    h('button', { onclick: onBack, 'aria-label': 'Back' }, '‹ Back'),
+    h('button', { onclick: onBack, 'aria-label': 'Terug' }, '‹ Terug'),
     h('h2', {}, title),
     ...extra);
 }
