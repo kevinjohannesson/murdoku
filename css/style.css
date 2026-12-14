@@ -110,8 +110,8 @@ textarea { min-height: 120px; }
 .tool .chip.erase { background: none; color: var(--muted); font-size: 1.2rem; }
 .tool.active { border: 2px solid var(--accent); background: #f3e3e3; }
 .tool .label { white-space: nowrap; }
-.extras { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 28px; }
-.extras button { padding: 8px 14px; min-height: 44px; }
+.extras { display: flex; gap: 6px; justify-content: center; margin-top: 12px; }
+.extras button { flex: 1; max-width: 200px; padding: 4px 8px; min-height: 34px; font-size: .82rem; border-radius: 10px; white-space: nowrap; }
 
 dialog { border: 0; border-radius: 16px; padding: 16px; max-width: 420px; width: calc(100% - 24px); background: var(--card); color: var(--ink); }
 dialog::backdrop { background: rgba(0,0,0,.4); }
